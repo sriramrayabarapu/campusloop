@@ -40,12 +40,27 @@
       (1 - days / 30) * 10 + Math.max(0, (photo - .7) / .3) * 15));
   }
   function candidates(reports, localIds) {
-    const lostReports = reports.filter(report => report.type === 'Lost');
-    return reports.filter(report => report.type === 'Found').flatMap(found =>
-      lostReports.filter(lost => localIds.has(lost.id) || localIds.has(found.id)).map(lost =>
-        ({found,lost,score:match(lost,found),pair:found.id+':'+lost.id})))
-      .filter(candidate => candidate.score >= 52)
-      .sort((a,b) => b.score-a.score);
+    const lostByCategory = new Map(), ownLostByCategory = new Map();
+    const add = (index, report) => {
+      if (!index.has(report.category)) index.set(report.category,[]);
+      index.get(report.category).push(report);
+    };
+    for (const report of reports) {
+      if (report.type !== 'Lost') continue;
+      add(lostByCategory,report);
+      if (localIds.has(report.id)) add(ownLostByCategory,report);
+    }
+    const matches = [];
+    for (const found of reports) {
+      if (found.type !== 'Found') continue;
+      const relevant = localIds.has(found.id) ? lostByCategory : ownLostByCategory;
+      for (const lost of relevant.get(found.category) || []) {
+        if (lost.owner && lost.owner === found.owner) continue;
+        const score = match(lost,found);
+        if (score >= 52) matches.push({found,lost,score,pair:found.id+':'+lost.id});
+      }
+    }
+    return matches.sort((a,b) => b.score-a.score);
   }
   function verify(answer, expected) {
     return Boolean(normalize(expected)) && normalize(answer) === normalize(expected);

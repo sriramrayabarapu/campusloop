@@ -1,24 +1,26 @@
-# CampusLoop demo scenarios
+﻿# CampusLoop recovery scenarios
 
-Use fictional items and ownership details. The live demo preserves reports and claims within the browser that created them.
+CampusLoop stores shared reports in Sites D1 and uses the signed-in Sites account to identify each reporter. Existing reports from the earlier browser-only demo are separate from the shared board. The published Site retains its configured access policy.
 
-| Scenario | Try it | Expected result |
+## Run the workflow
+
+Use two authorized accounts and fictional item details.
+
+| Case | Action | Expected result |
 | --- | --- | --- |
-| Search by item or place | Search for `headphones library`, then select Found | The North Library headphones appear |
-| Wording varies | Search for `rucksack` | The olive canvas backpack appears |
-| No results | Search for an unlisted item | The empty state offers to clear search and filters |
-| Lost report finds an existing item | Report lost black wireless headphones at North Library with a date on or before the sample's found date, within 30 days | The confirmation links to My activity, where the alert opens the found report |
-| Found report matches an existing loss | Report a found olive canvas backpack at Student Union with a date on or after the sample's lost date, within 30 days | My activity shows the ranked match and opens the found report |
-| Reports conflict | Try a different category or a found date before the lost date. For the same date, enter both times with the found time earlier | The pair is excluded |
-| Photo unavailable | Submit a report without a photo | Text, location, and date still contribute to matching |
-| Photo available | Use two similar photos of the same fictional item | Photo similarity can strengthen the score. It uses an image color grid and can miss different angles or lighting |
-| Ownership check fails | Enter an incorrect answer | The claim stays open and pickup details stay hidden |
-| Ownership check passes | Enter the expected answer for the found report | Pickup details appear. If you arrived from a match, the lost report also shows pickup pending |
-| Pickup completed | Select Mark as collected | The found report closes and its linked lost report becomes Recovered |
-| Owner finds the item independently | Open your own lost report and select I found it myself | The lost report moves to Recovered in My activity |
+| Search | Submit an olive canvas backpack, then search for `rucksack student union` | Matching records appear with optional category and status filters |
+| Lost report first | Report an olive rucksack at Student Union. From a second account, report a matching found backpack later that day | Both accounts see a ranked match in My activity |
+| Found report first | Submit the same reports in the opposite order | The same match appears when the second report is submitted |
+| Conflicting evidence | Try an earlier found date or a different category | The pair is excluded |
+| No photo | Leave the photo field blank | Matching still uses descriptions, item names, locations, dates, and times |
+| Similar photos | Attach similar images to both reports | Their visual color signatures can increase the score |
+| Ownership challenge | Open the match from the lost reporter’s activity and try an incorrect answer | The claim remains open and pickup stays locked |
+| Verified ownership | Answer the finder’s question correctly | Only the claimant sees a handoff code. Both participants see pickup pending |
+| Handoff | As the finder, confirm the code shared at collection | The found report becomes Collected and the linked lost report becomes Recovered |
+| Self-recovery | As the lost reporter, select I found it myself | That report closes and no longer matches new finds |
 
-Run the regression checks with `node --test tests/recovery.test.cjs`.
+## Implementation and checks
 
-## Deployment scope
+Run `node --test tests/recovery.test.cjs` with Node 24. The integration suite runs the Worker against SQLite with D1-compatible queries and exercises separate accounts. Run `node worker/build.mjs` to build the deployable Worker.
 
-The demo uses rule-based matching, in-app alerts, finder-written questions, and simulated desk pickup. Answer checks happen in the browser and serve as a demonstration. A shared campus deployment needs an authenticated database, protected photo storage, server-side ownership checks and staff review, notifications across user accounts, and real desk handoff records. Independent AI agents and model-based image understanding are outside this demo.
+The matcher uses terminology normalization and a reproducible similarity score. For photos, it compares downsampled RGB signatures. The website refreshes in-app match notifications while open. It uses finder-provided ownership questions and a server-checked handoff code. Matching, notifications, verification, and pickup are coordinated application stages. This implementation has no external vision model, independent LLM agents, email, SMS, or institutional desk integration.

@@ -1,0 +1,10 @@
+[
+ {"type":"Lost","name":"Black wireless headphones","category":"Electronics","zone":"north-library","days":2,"description":"Black over-ear wireless headphones in a soft folding case, with a matte finish."},
+ {"type":"Found","name":"Black wireless headphones","category":"Electronics","zone":"north-library","days":1,"description":"Black over-ear wireless headphones in a soft folding case, with a matte finish.","custody":"library","details":[{"label":"Sticker inside the case","answer":"yellow star"},{"label":"Marking on the headband","answer":"silver crescent"},{"label":"Color of the zipper pull","answer":"red"}]},
+ {"type":"Lost","name":"Olive canvas backpack","category":"Bags","zone":"student-union","days":5,"description":"Olive canvas backpack with two front pockets."},
+ {"type":"Found","name":"Navy hardcover notebook","category":"Books & stationery","zone":"engineering","days":1,"description":"Navy notebook with an elastic strap and squared paper.","custody":"department","details":[{"label":"Color of the page ribbon","answer":"orange"},{"label":"Mark on the back cover","answer":"white triangle"}]},
+ {"type":"Found","name":"Silver keyring","category":"Keys","zone":"sports-centre","days":1,"description":"Two silver keys with a plain round fob.","custody":"security"},
+ {"type":"Lost","name":"White earbud case","category":"Electronics","zone":"east-cafeteria","days":4,"description":"White wireless earbud charging case with ear tips inside."},
+ {"type":"Found","name":"Tan leather wallet","category":"Wallets & IDs","zone":"student-union","days":3,"description":"Tan leather wallet with a snap closure.","custody":"security"},
+ {"type":"Lost","name":"Blue stainless steel bottle","category":"Accessories","zone":"sports-centre","days":6,"description":"Blue steel bottle with a carry loop."}
+]

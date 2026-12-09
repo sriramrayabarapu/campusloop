@@ -1,0 +1,13 @@
+.git/
+node_modules/
+.npm-cache/
+.campusloop-data/
+.env
+.env.*
+*.sqlite*
+*.log
+service-account*.json
+cloud-env.yaml
+dist/.openai/
+dist/drizzle/
+dist/server/

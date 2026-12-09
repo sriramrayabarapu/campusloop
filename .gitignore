@@ -1,3 +1,13 @@
 /dist/.openai/
 /dist/drizzle/
 /dist/server/
+/node_modules/
+/.npm-cache/
+/.campusloop-data/
+.env
+.env.*
+!.env.example
+*.sqlite*
+*.log
+service-account*.json
+/cloud-env.yaml

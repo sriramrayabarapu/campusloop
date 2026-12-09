@@ -1,0 +1,12 @@
+{
+  "weights":{"semantic":0.32,"attributes":0.28,"image":0.19,"time":0.10,"location":0.11},
+  "threshold":0.56,"topK":3,"radiusKm":1.5,"windowDays":30,"expiryDays":60,
+  "zones":{
+    "north-library":{"label":"North Library","lat":12.9716,"lon":77.5946},
+    "student-union":{"label":"Student Union","lat":12.973,"lon":77.595},
+    "sports-centre":{"label":"Sports Centre","lat":12.975,"lon":77.597},
+    "engineering":{"label":"Engineering Block","lat":12.969,"lon":77.595},
+    "east-cafeteria":{"label":"East Cafeteria","lat":12.972,"lon":77.598},
+    "outside":{"label":"Other location"}
+  }
+}

@@ -1,0 +1,70 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f7f8f2">
+  <title>CampusLoop: The Lost &amp; Found Detective</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/detective.css">
+  <script src="/detective.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="bar">
+      <a class="brand" href="#browse"><span aria-hidden="true">◎</span>CampusLoop</a>
+      <nav class="navigation" aria-label="Main navigation">
+        <button class="nav" data-page="browse"><span class="nav-icon" aria-hidden="true">⌕</span>Browse</button>
+        <button class="primary nav-report" id="report"><span class="nav-icon" aria-hidden="true">+</span>Report</button>
+        <button class="nav" data-page="activity"><span class="nav-icon" aria-hidden="true">◷</span>Activity</button>
+      </nav>
+      <button class="help" id="bell" aria-label="Notifications"><span aria-hidden="true">♧</span><b id="badge" hidden></b></button>
+    </div>
+  </header>
+  <main id="main" tabindex="-1">
+    <div class="wrap account-bar"><p id="mode" role="status">Loading CampusLoop</p><div id="identity"></div></div>
+    <p class="wrap error" id="global-error" role="alert" hidden></p>
+    <section id="browse">
+      <div class="wrap hero-wrap">
+        <div class="hero">
+          <div class="hero-inner">
+            <div class="kicker">The Lost &amp; Found Detective</div>
+            <h1>Lost something?<br><em>Let’s find it.</em></h1>
+            <p>Search campus reports. If you can’t find your item, post a report and we’ll look for matches.</p>
+            <form class="search" id="search" role="search">
+              <div class="search-control"><label for="query">Search item reports</label><input id="query" type="search" maxlength="100" enterkeyhint="search" placeholder="Item or campus location"></div>
+              <button class="primary">Search</button>
+            </form>
+          </div>
+        </div>
+      </div>
+      <div class="wrap results" id="results">
+        <div class="sectionhead"><h2 tabindex="-1" id="results-title">Browse reports</h2><p id="count" role="status"></p></div>
+        <div class="toolbar">
+          <div id="tabs" class="tabs" role="group" aria-label="Report type">
+            <button aria-pressed="true" data-type="All">All items</button><button aria-pressed="false" data-type="Found">Found</button><button aria-pressed="false" data-type="Lost">Lost</button>
+          </div>
+          <div class="filters"><label>Category<select id="category"><option>All categories</option></select></label><label>Sort<select id="sort"><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></label></div>
+        </div>
+        <div id="cards" class="grid"></div><button id="more" class="outline" hidden>Load more reports</button>
+      </div>
+    </section>
+    <section id="activity" class="wrap secondary" hidden>
+      <h2 tabindex="-1">My activity</h2><div id="activity-content"></div>
+    </section>
+    <section id="workflow" class="wrap secondary" hidden>
+      <h2 tabindex="-1">How the agents work</h2>
+      <div class="steps">
+        <article><h3>Intake</h3><p>Extracts item features and checks whether content can be shown on the board.</p></article>
+        <article><h3>Matching</h3><p>Compares descriptions, photos, date, time, and campus zone. View the evidence with each suggested match.</p></article>
+        <article><h3>Verification</h3><p>Asks about identifying details that the finder has kept private. Staff can review cases that need a second look.</p></article>
+        <article><h3>Notification and recovery</h3><p>Alerts each side, records both pickup confirmations, and closes the reports after collection.</p></article>
+      </div>
+    </section>
+    <section id="staff" class="wrap secondary" hidden><h2 tabindex="-1">Staff review</h2><div id="staff-content"></div></section>
+  </main>
+  <footer><div class="wrap"><strong>◎ CampusLoop</strong><a href="#workflow">How it works</a><a href="#staff">Staff review</a></div></footer>
+  <dialog id="dialog" aria-labelledby="dialog-title"><button class="close" aria-label="Close dialog">×</button><div id="dialog-body"></div></dialog>
+</body>
+</html>

@@ -1,0 +1,37 @@
+.skip { position:fixed; left:1rem; top:-8rem; z-index:20; padding:.7rem; background:#fff; color:#163d31; }
+.skip:focus { top:1rem; }
+.account-bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.4rem; margin-block:10px; }
+.account-bar p { margin:0; font-size:.9rem; }
+.account-bar label,.filters label { display:grid; gap:3px; font-size:.9rem; font-weight:600; }
+.account-bar select { margin-inline:4px; }
+.search-control { display:grid; flex:1; min-width:0; padding:4px 8px; }
+.search-control label { color:#4f6258; font-size:.79rem; font-weight:700; }
+.search-control input { padding:0; }
+.search { align-items:end; }
+#bell { position:relative; min-width:44px; justify-content:center; font-size:1.4rem; }
+#bell span { width:auto; height:auto; border:0; }
+#bell #badge { position:absolute; right:0; top:0; }
+.error { color:#8b2c27; }
+.form .error { margin:0; }
+.form img { max-width:100%; max-height:220px; border-radius:10px; }
+.form fieldset { border:1px solid var(--line); border-radius:10px; padding:12px; display:grid; gap:8px; min-width:0; }
+.photo { width:100%; overflow:hidden; }
+.photo img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
+#more { margin-top:12px; }
+#activity-content h3,#staff-content h3 { margin-bottom:6px; }
+#activity-content .entry,#staff-content .entry { margin-bottom:8px; }
+.signals { display:grid; gap:7px; padding:0; list-style:none; }
+.signals li { display:grid; grid-template-columns:minmax(100px,1fr) 2fr 44px; gap:6px; align-items:center; font-size:.9rem; }
+.signals meter { width:100%; accent-color:var(--forest); }
+.timeline { padding-left:1.3rem; }
+.timeline li { padding-block:5px; }
+.tag { display:inline-block; background:var(--soft); color:var(--forest); padding:3px 8px; border-radius:12px; font-size:.86rem; font-weight:700; }
+footer a { color:var(--forest); }
+@media(max-width:620px){
+  .filters label { flex:1; }
+  .bar { gap:8px; }
+  .search-control { padding-left:4px; }
+  .search .primary { margin-bottom:4px; }
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important;}}
+.link-button { display:inline-flex; align-items:center; text-decoration:none; font-weight:650; }

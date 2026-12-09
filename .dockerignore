@@ -1,0 +1,8 @@
+**
+!package.json
+!package-lock.json
+!app/
+!app/**
+!dist/
+!dist/style.css
+!dist/match.js

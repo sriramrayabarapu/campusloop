@@ -41,13 +41,14 @@ function button(label,id,lost){
   return '<button class="outline" data-open="'+id+'"'+(lost?' data-lost="'+lost+'"':'')+'>'+esc(label)+'</button>';
 }
 function render(){
-  const reports=Loop.search(state.reports.filter(r=>r.status==='open'),$('query').value,filter,$('category').value,$('sort').value);
+  const openReports=state.reports.filter(r=>r.status==='open' && !r.responseTo);
+  const reports=Loop.search(openReports,$('query').value,filter,$('category').value,$('sort').value);
   $('count').textContent=loading?'Loading…':reports.length+' '+(reports.length===1?'report':'reports');
   $('cards').innerHTML=loadError?'<div class="empty"><p>'+esc(loadError)+'</p><button class="outline" data-retry>Retry</button></div>':
     reports.map(r=>'<article class="card">'+photo(r)+'<div class="info"><span class="category">'+esc(r.category)+
       '</span><h3>'+esc(r.name)+'</h3><p class="meta">'+esc(r.location)+' · '+when(r)+'</p>'+button('View report',r.id)+'</div></article>').join('') ||
     (loading?'<p class="empty">Loading reports…</p>':
-      state.reports.some(r=>r.status==='open')?'<div class="empty"><p>No reports match your search.</p><button class="outline" data-reset>Clear search and filters</button></div>':
+      openReports.length?'<div class="empty"><p>No reports match your search.</p><button class="outline" data-reset>Clear search and filters</button></div>':
       '<div class="empty"><p>No open reports yet.</p><button class="primary" data-report>Report an item</button></div>');
   renderActivity();
 }
@@ -58,11 +59,12 @@ function renderActivity(){
   const matches=state.matches.map(m=>{
     const found=find(m.found), lost=find(m.lost);
     if(!found || !lost)return '';
-    return '<article class="entry"><h3>Possible match · '+m.score+' / 100</h3><p>Lost: '+esc(lost.name)+
-      ' · Found: '+esc(found.name)+'</p>'+button('Review found item',found.id,lost.mine?lost.id:null)+'</article>';
+    const response=m.kind==='response';
+    return '<article class="entry"><h3>'+(response?'Finder response':'Possible match · '+m.score+' / 100')+'</h3><p>Lost: '+esc(lost.name)+
+      ' · Found: '+esc(found.name)+'</p>'+button(response?'View finder details':'Review found item',found.id,lost.mine?lost.id:null)+'</article>';
   });
   const reports=state.reports.filter(r=>r.mine || r.claimant).map(r=>{
-    const label={open:r.type+' report',pickup:'Pickup pending',collected:'Collected',recovered:'Recovered'}[r.status];
+    const label={open:r.responseTo?'Finder response sent':r.type+' report',pickup:'Pickup pending',collected:'Collected',recovered:'Recovered',closed:'Lost report closed'}[r.status];
     return '<article class="entry"><h3>'+esc(r.name)+'</h3><p>'+esc(label)+' · '+esc(r.location)+'</p>'+
       button(r.status==='pickup'?'View pickup':'View report',r.id)+'</article>';
   });
@@ -131,16 +133,28 @@ function detail(id,lost){
     }
   } else if(r.status==='collected' || r.status==='recovered'){
     actions='<p><strong>'+(r.status==='collected'?'Collected':'Recovered')+'</strong></p>';
+  } else if(r.status==='closed'){
+    actions='<p><strong>The original lost report is closed.</strong></p>';
   } else if(r.type==='Found' && !r.mine){
     actions='<button class="primary" data-claim="'+id+'"'+(lost?' data-lost="'+lost+'"':'')+'>This might be mine</button>';
   } else if(r.type==='Lost'){
     const matches=state.matches.filter(m=>m.lost===id);
-    actions=(matches.length?'<h3>Possible matches</h3><div class="form">'+matches.map(m=>button(find(m.found)?.name || 'Found item',m.found,id)).join('')+'</div>':
-      r.mine?'<p>No likely matches yet. New matches will appear in My activity.</p>':'')+
-      '<div class="form">'+(r.mine?'<button class="outline" data-recover="'+id+'">I found it myself</button><p role="status"></p>':
-        '<button class="primary" data-pair="'+id+'">Report a found match</button>')+'</div>';
+    const list=(items,label)=>items.length?'<h3>'+label+'</h3><div class="form">'+items.map(m=>{
+      const found=find(m.found);
+      return button(found?found.name+' · '+found.location:'Found item',m.found,id);
+    }).join('')+'</div>':'';
+    if(r.mine){
+      actions=list(matches.filter(m=>m.kind==='response'),'Finder responses')+
+        list(matches.filter(m=>m.kind!=='response'),'Possible matches')+
+        (!matches.length?'<p>No finder responses or likely matches yet. If someone finds this item, they can send details from this report.</p>':'')+
+        '<div class="form"><button class="outline" data-recover="'+id+'">I found it myself</button><p role="status"></p></div>';
+    } else {
+      actions='<div class="form"><button class="primary" data-pair="'+id+'">I found this item</button>'+
+        '<p>Send the reporter details about when and where you found it.</p></div>';
+    }
   } else if(r.mine){
-    actions='<p>Claim and pickup updates will appear in My activity.</p>';
+    actions=r.responseTo?'<p>Your details were sent to the person who reported the loss. Pickup updates will appear in My activity.</p>':
+      '<p>Claim and pickup updates will appear in My activity.</p>';
   }
   open(heading(r.name)+'<p class="meta">'+esc(r.type+' · '+r.category+' · '+r.location)+' · '+when(r)+'</p>'+
     photo(r)+'<p>'+esc(r.description)+'</p>'+actions);
@@ -150,21 +164,26 @@ function ownership(id,lost){
   const found=find(id);
   if(!found || !found.question || found.mine || found.status!=='open')return;
   const related=state.matches.filter(m=>m.found===id).map(m=>find(m.lost)).filter(r=>r?.mine);
-  const choices=related.length?'<label>Link your lost report<select name="lost"><option value="">No linked report</option>'+
+  const choices=!found.responseTo && related.length?'<label>Link your lost report<select name="lost"><option value="">No linked report</option>'+
     related.map(r=>'<option value="'+r.id+'"'+(r.id===lost?' selected':'')+'>'+esc(r.name)+' · '+when(r)+'</option>').join('')+'</select></label>':'';
   open(heading('Ownership check')+'<p>'+esc(found.name)+'</p>'+
     actionForm(id,'claim','Check answer','<label>'+esc(found.question)+'<input name="answer" required maxlength="100" autocomplete="off"></label>'+choices));
   submitAction(id,'claim',form=>({answer:form.get('answer'),lost:form.get('lost')}),()=>detail(id));
 }
 function report(related){
-  open(heading('Report an item')+'<form class="form" id="report-form"><label>Report type<select name="type"><option>Lost</option><option>Found</option></select></label>'+
+  const typeField=related?'<input type="hidden" name="type" value="Found">':
+    '<label>Report type<select name="type"><option>Lost</option><option>Found</option></select></label>';
+  open(heading(related?'Send found item details':'Report an item')+
+    (related?'<p>Responding to <strong>'+esc(related.name)+'</strong></p>':'')+
+    '<form class="form" id="report-form">'+typeField+
     '<label>Item name<input name="name" required maxlength="80"></label><div class="pair"><label>Category<select name="category">'+options+'</select></label>'+
     '<label>Date<input name="date" type="date" required></label></div><label>Approximate time (optional)<input name="time" type="time"></label>'+
-    '<label>Campus location<input name="location" required maxlength="85"></label><label>Description<textarea name="description" rows="2" required maxlength="500"></textarea></label>'+
+    '<label>'+ (related?'Where did you find it?':'Campus location') +'<input name="location" required maxlength="85"></label><label>'+
+    (related?'How did you find it?':'Description')+'<textarea name="description" rows="2" required maxlength="500"></textarea></label>'+
     '<label>Item photo (optional)<input name="file" type="file" accept="image/jpeg,image/png,image/webp"><small>Keep faces, ID numbers, and contact details out of reports and photos.</small></label>'+
     '<div class="form" id="ownership" hidden><label>Ownership question<input name="question" maxlength="120" placeholder="What marking is on the underside?"></label>'+
     '<label>Expected answer<input name="answer" maxlength="100"><small>Choose a detail that is absent from the description and photo.</small></label></div>'+
-    '<button class="primary">Submit report</button><p role="status"></p></form>');
+    '<button class="primary">'+(related?'Send details':'Submit report')+'</button><p role="status"></p></form>');
   const form=$('report-form'), fields=form.elements;
   const toggle=()=>{
     const found=fields.type.value==='Found';
@@ -173,7 +192,7 @@ function report(related){
   };
   const now=new Date();
   fields.date.max=fields.date.value=new Date(now-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
-  if(related){fields.type.value='Found';fields.category.value=related.category;fields.name.value=related.name;fields.location.value=related.location;}
+  if(related){fields.category.value=related.category;fields.name.value=related.name;}
   fields.type.onchange=toggle;
   toggle();
   form.onsubmit=async event=>{
@@ -185,14 +204,16 @@ function report(related){
       const data=new FormData(form), file=data.get('file');
       data.delete('file');
       const payload=Object.fromEntries(data);
+      if(related)payload.responseTo=related.id;
       if(file.size)Object.assign(payload,await analyzePhoto(file));
       if(!form.isConnected || !dialog.open)return;
       const {id}=await api('reports',payload);
       await refresh();
       if(!form.isConnected || !dialog.open)return;
       const count=state.matches.filter(m=>m.lost===id || m.found===id).length;
-      open(heading('Report submitted')+'<p>'+esc(payload.name)+'</p><p>'+
-        (count?count+' possible '+(count===1?'match':'matches')+' in My activity.':'New matches will appear in My activity.')+
+      open(heading(related?'Details sent':'Report submitted')+'<p>'+esc(payload.name)+'</p><p>'+
+        (related?'The original reporter can review your details in My activity.':
+          count?count+' possible '+(count===1?'match':'matches')+' in My activity.':'New matches will appear in My activity.')+
         '</p><div class="form"><button class="primary" data-activity>Go to My activity</button>'+button('View report',id)+'</div>');
     } catch(error){message(form,error);}
     finally{submit.disabled=false;}

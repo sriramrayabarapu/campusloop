@@ -2,12 +2,13 @@
 
 const MAX_PHOTO = 180000;
 const CATEGORIES = ['Electronics', 'Bags', 'Keys', 'Books & stationery', 'Wallets & IDs', 'Accessories', 'Other'];
-const fields = 'id, owner, type, category, name, location, date, time, description, question, signature, status, claim_owner, linked_lost, pickup_code, photo IS NOT NULL AS has_photo';
+const fields = 'id, owner, type, category, name, location, date, time, description, question, signature, status, claim_owner, linked_lost, pickup_code, response_to, photo IS NOT NULL AS has_photo';
 const safeReport = (r,user) => ({
   id:r.id, type:r.type, category:r.category, name:r.name, location:r.location, date:r.date,
   time:r.time, description:r.description, question:r.question, status:r.status,
   photo:r.has_photo?'/api/photo/'+r.id:null, mine:r.owner===user, claimant:r.claim_owner===user,
-  linked:r.linked_lost, code:r.claim_owner===user && r.status==='pickup'?r.pickup_code:null
+  linked:r.linked_lost, responseTo:r.response_to,
+  code:r.claim_owner===user && r.status==='pickup'?r.pickup_code:null
 });
 
 class HttpError extends Error {
@@ -49,7 +50,17 @@ function text(value,max,required=true) {
 }
 async function createReport(db,user,data) {
   const id=crypto.randomUUID();
-  const type=data.type, category=data.category;
+  const type=data.type;
+  const responseTo=data.responseTo??null;
+  let category=data.category;
+  if(responseTo!==null){
+    if(type!=='Found' || typeof responseTo!=='string' || !/^[a-f0-9-]{36}$/.test(responseTo))
+      throw new HttpError(400,'Choose a valid lost report to respond to.');
+    const target=await db.prepare("SELECT category FROM reports WHERE id=? AND type='Lost' AND status='open' AND owner<>?")
+      .bind(responseTo,user).first();
+    if(!target)throw new HttpError(409,'Only another user can respond to this open lost report.');
+    category=target.category;
+  }
   if(!['Lost','Found'].includes(type) || !CATEGORIES.includes(category)) throw new HttpError(400,'Choose a valid report type and category.');
   const date=text(data.date,10);
   const time=text(data.time,5,false);
@@ -67,36 +78,43 @@ async function createReport(db,user,data) {
     throw new HttpError(400,'Use a valid compressed photo.');
   const signature=photo && Array.isArray(data.signature) && data.signature.length===192 &&
     data.signature.every(channel=>Number.isInteger(channel) && channel>=0 && channel<=255)?JSON.stringify(data.signature):null;
-  await db.prepare('INSERT INTO reports (id,owner,type,category,name,location,date,time,description,question,answer_hash,photo,signature,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-    .bind(id,user,type,category,name,location,date,time,description,question,hash,photo,signature,new Date().toISOString()).run();
+  const result=await db.prepare("INSERT INTO reports (id,owner,type,category,name,location,date,time,description,question,answer_hash,photo,signature,created_at,response_to) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ? IS NULL OR EXISTS (SELECT 1 FROM reports WHERE id=? AND type='Lost' AND status='open' AND owner<>?)")
+    .bind(id,user,type,category,name,location,date,time,description,question,hash,photo,signature,new Date().toISOString(),responseTo,responseTo,responseTo,user).run();
+  if(!result.meta.changes)throw new HttpError(409,'This lost report is no longer open.');
   return id;
 }
 async function snapshot(db,user) {
   const [reportRows,seenRows]=await db.batch([
-    db.prepare('SELECT '+fields+' FROM reports WHERE status = ? OR owner = ? OR claim_owner = ?').bind('open',user,user),
+    db.prepare("SELECT "+fields+", (SELECT parent.status FROM reports parent WHERE parent.id=reports.response_to) AS response_status FROM reports WHERE owner=? OR claim_owner=? OR (status='open' AND (response_to IS NULL OR EXISTS (SELECT 1 FROM reports parent WHERE parent.id=reports.response_to AND parent.owner=? AND parent.status='open')))").bind(user,user,user),
     db.prepare('SELECT pair FROM seen_matches WHERE account = ?').bind(user)
   ]);
   const rows=reportRows.results;
-  const open=rows.filter(r=>r.status==='open');
+  const open=rows.filter(r=>r.status==='open' && !r.response_to);
   const input=open.map(r=>({...r,signature:r.signature?JSON.parse(r.signature):null}));
   const relevant=new Set(input.filter(r=>r.owner===user).map(r=>r.id));
   const seen=new Set(seenRows.results.map(r=>r.pair));
+  const reportsById=new Map(rows.map(report=>[report.id,report]));
+  const responses=rows.filter(r=>r.response_to && r.status==='open' && r.response_status==='open' && reportsById.get(r.response_to)?.owner===user)
+    .map(r=>({found:r.id,lost:r.response_to,pair:r.id+':'+r.response_to,kind:'response'}))
+    .map(r=>({...r,seen:seen.has(r.pair)}));
   const matches=Loop.candidates(input,relevant)
     .map(({found,lost,score,pair})=>({found:found.id,lost:lost.id,score,pair,seen:seen.has(pair)}));
-  const reports=rows.map(r=>safeReport(r,user));
-  return {reports,matches};
+  const reports=rows.map(r=>safeReport(r.status==='open' && r.response_to && r.response_status!=='open'
+    ? {...r,status:'closed'}:r,user));
+  return {reports,matches:responses.concat(matches)};
 }
 async function claim(db,user,id,data) {
   const answer=text(data.answer,100);
   const found=await db.prepare('SELECT '+fields+', answer_hash FROM reports WHERE id=? AND type=?').bind(id,'Found').first();
   if(!found || found.status!=='open' || found.owner===user) throw new HttpError(409,'This report is unavailable to claim.');
   let lost=null;
-  if(data.lost) {
-    if(typeof data.lost!=='string') throw new HttpError(400,'Choose a valid lost report.');
-    lost=await db.prepare('SELECT '+fields+' FROM reports WHERE id=? AND owner=? AND type=? AND status=?').bind(data.lost,user,'Lost','open').first();
+  const lostId=found.response_to??data.lost;
+  if(lostId) {
+    if(typeof lostId!=='string') throw new HttpError(400,'Choose a valid lost report.');
+    lost=await db.prepare('SELECT '+fields+' FROM reports WHERE id=? AND owner=? AND type=? AND status=?').bind(lostId,user,'Lost','open').first();
     if(!lost) throw new HttpError(409,'The linked lost report is no longer open.');
     const withPhoto = report => ({...report,signature:report.signature?JSON.parse(report.signature):null});
-    if(Loop.match(withPhoto(lost),withPhoto(found))<52) throw new HttpError(409,'This lost report is not a likely match.');
+    if(!found.response_to && Loop.match(withPhoto(lost),withPhoto(found))<52) throw new HttpError(409,'This lost report is not a likely match.');
   }
   const now=Date.now(), cutoff=now-15*60*1000;
   const attempt=await db.prepare(
@@ -128,8 +146,8 @@ async function api(request,env,url,user) {
   if(request.method==='GET' && url.pathname==='/api/state') return json(await snapshot(db,user));
   const photo=url.pathname.match(/^\/api\/photo\/([a-f0-9-]{36})$/);
   if(request.method==='GET' && photo) {
-    const r=await db.prepare("SELECT photo FROM reports WHERE id=? AND (status='open' OR owner=? OR claim_owner=?)")
-      .bind(photo[1],user,user).first();
+    const r=await db.prepare("SELECT photo FROM reports WHERE id=? AND (owner=? OR claim_owner=? OR (status='open' AND (response_to IS NULL OR EXISTS (SELECT 1 FROM reports parent WHERE parent.id=reports.response_to AND parent.owner=? AND parent.status='open'))))")
+      .bind(photo[1],user,user,user).first();
     if(!r?.photo) throw new HttpError(404,'Photo unavailable.');
     return new Response(Uint8Array.from(atob(r.photo.split(',')[1]),char=>char.charCodeAt(0)),
       {headers:{'Content-Type':'image/jpeg','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});

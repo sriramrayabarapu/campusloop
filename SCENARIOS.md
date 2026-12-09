@@ -11,6 +11,7 @@ Use two authorized accounts and fictional item details.
 | Search | Submit an olive canvas backpack, then search for `rucksack student union` | Matching records appear with optional category and status filters |
 | Lost report first | Report an olive rucksack at Student Union. From a second account, report a matching found backpack later that day | Both accounts see a ranked match in My activity |
 | Found report first | Submit the same reports in the opposite order | The same match appears when the second report is submitted |
+| Respond to a specific lost report | From another signed-in account, open the report, select I found this item, and send details | The reporter sees a private finder response even if automatic similarity is low |
 | Conflicting evidence | Try an earlier found date or a different category | The pair is excluded |
 | No photo | Leave the photo field blank | Matching still uses descriptions, item names, locations, dates, and times |
 | Similar photos | Attach similar images to both reports | Their visual color signatures can increase the score |

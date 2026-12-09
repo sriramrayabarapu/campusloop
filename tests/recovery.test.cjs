@@ -12,6 +12,7 @@ const origin='https://campusloop.test';
 async function setup(){
   const db=new DatabaseSync(':memory:');
   db.exec(readFileSync(require.resolve('../drizzle/0000_reports.sql'),'utf8'));
+  db.exec(readFileSync(require.resolve('../drizzle/0001_finder_responses.sql'),'utf8'));
   const DB={
     prepare(sql){
       return {bind(...params){
@@ -119,4 +120,36 @@ test('finder can submit first, a competing claim cannot reserve the same item, a
   assert.deepEqual(attempts.map(result=>result.status).sort(),[200,409]);
   const snapshot=await call('finder','state');
   assert.equal(snapshot.reports.find(r=>r.id===id).status,'pickup');
+});
+
+test('another account can send private details directly without passing the automatic match threshold',async()=>{
+  const {call}=await setup();
+  const {id:lostId}=await call('reporter','reports',lost,201);
+  const response={...found,name:'Unlabeled item',description:'Handed to the receptionist after practice.',
+    location:'Reception',responseTo:lostId};
+  assert.ok(match(lost,response)<52);
+  await call('reporter','reports',response,409);
+  const {id:foundId}=await call('finder','reports',response,201);
+  const owner=await call('reporter','state');
+  assert.deepEqual(owner.matches,[{found:foundId,lost:lostId,pair:foundId+':'+lostId,kind:'response',seen:false}]);
+  assert.equal(owner.reports.find(r=>r.id===foundId).description,response.description);
+  assert.equal((await call('visitor','state')).reports.some(r=>r.id===foundId),false);
+  await call('visitor','reports/'+foundId+'/claim',{answer:found.answer},409);
+  await call('reporter','reports/'+foundId+'/claim',{answer:found.answer});
+  const approved=(await call('reporter','state')).reports.find(r=>r.id===foundId);
+  assert.equal(approved.linked,lostId);
+  await call('finder','reports/'+foundId+'/collect',{code:approved.code});
+  assert.equal((await call('reporter','state')).reports.find(r=>r.id===lostId).status,'recovered');
+});
+
+test('the original reporter alone may self-recover and a closed loss stops accepting details',async()=>{
+  const {call}=await setup();
+  const {id:lostId}=await call('reporter','reports',lost,201);
+  const response={...found,responseTo:lostId};
+  const {id:foundId}=await call('finder','reports',response,201);
+  await call('finder','reports/'+lostId+'/recover',{},409);
+  await call('reporter','reports/'+lostId+'/recover',{});
+  assert.equal((await call('finder','state')).reports.find(r=>r.id===foundId).status,'closed');
+  await call('finder','reports',response,409);
+  await call('reporter','reports/'+foundId+'/claim',{answer:found.answer},409);
 });

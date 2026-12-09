@@ -34,7 +34,7 @@ function render() {
   $('count').textContent = reports.length+' '+(reports.length===1?'report':'reports');
   $('cards').innerHTML = reports.map(r=>'<article class="card">'+photo(r)+'<div class="info"><span class="category">'+esc(r.category)+
     '</span><h3>'+esc(r.name)+'</h3><p class="meta">'+esc(r.location)+' · '+dateLabel(r.date)+
-    '</p><button class="outline" data-open="'+r.id+'">View report</button></div></article>').join('') || '<p class="empty">No reports match. Try a different item or clear the filters.</p>';
+    '</p><button class="outline" data-open="'+r.id+'">View report</button></div></article>').join('') || '<div class="empty"><p>No reports match your search.</p><button class="outline" data-reset>Clear search and filters</button></div>';
   renderActivity();
 }
 function matched() {
@@ -61,7 +61,7 @@ function renderActivity() {
 function page() {
   const selected = ['activity','workflow'].includes(location.hash.slice(1))?location.hash.slice(1):'browse';
   for (const name of ['browse','activity','workflow']) $(name).hidden=name!==selected;
-  document.querySelectorAll('.nav').forEach(button=>{
+  document.querySelectorAll('[data-page]').forEach(button=>{
     button.classList.toggle('active',button.dataset.page===selected);
     button.setAttribute('aria-current',button.dataset.page===selected?'page':'false');
   });
@@ -74,7 +74,8 @@ function page() {
 function open(html) {
   body.innerHTML=html;
   if(!dialog.open) dialog.showModal();
-  body.querySelector('h2')?.focus();
+  dialog.scrollTop = 0;
+  body.querySelector('h2')?.focus({preventScroll:true});
 }
 function title(text) {return '<h2 id="dialog-title" tabindex="-1">'+esc(text)+'</h2>';}
 function detail(id) {
@@ -163,6 +164,12 @@ document.addEventListener('click',event=>{
   if(!button)return;
   const d=button.dataset;
   if(d.page) location.hash=d.page;
+  if('reset' in d){
+    $('query').value='';
+    $('category').selectedIndex=0;
+    document.querySelector('[data-filter=All]').click();
+    $('results-title').focus();
+  }
   if(d.open) detail(d.open);
   if(d.claim) claim(d.claim);
   if(d.pair) report(all().find(r=>r.id===d.pair));
@@ -178,8 +185,17 @@ document.addEventListener('click',event=>{
   if(button.classList.contains('close'))dialog.close();
 });
 $('report').onclick=()=>report();
-$('search').onsubmit=event=>{event.preventDefault();render();};
+$('search').onsubmit=event=>{
+  event.preventDefault();
+  render();
+  $('results-title').focus({preventScroll:true});
+  $('results').scrollIntoView({block:'start'});
+};
 $('query').oninput=render;
 $('category').onchange=$('sort').onchange=render;
-window.addEventListener('hashchange',page);
+window.addEventListener('hashchange',()=>{
+  page();
+  window.scrollTo(0,0);
+  document.querySelector('main > section:not([hidden]) h2')?.focus({preventScroll:true});
+});
 render();page();

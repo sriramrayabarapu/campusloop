@@ -107,6 +107,10 @@ Set `GOOGLE_CLOUD_PROJECT`, `USE_FIRESTORE=true`, `GCS_BUCKET`, and `FIREBASE_WE
 
 Google references: [Gemini documentation](https://ai.google.dev/gemini-api/docs), [Cloud Run source deployment](https://docs.cloud.google.com/run/docs/quickstarts/build-and-deploy/deploy-nodejs-service), [Cloud Run service identity](https://docs.cloud.google.com/run/docs/securing/service-identity), [Firebase Admin setup](https://firebase.google.com/docs/admin/setup).
 
+## Deploy the demo on Vercel
+
+Import this repository from GitHub. Select **Container**, leave the root at `./`, and keep the build, output, and install overrides off so Vercel uses the root Dockerfile. Add `PORT=8080` and `DEPLOY_TARGET=vercel` under Environment Variables, then deploy and check `/healthz`. The demo uses temporary container storage. For stable session signatures across instances, set a private, randomly generated `SESSION_SECRET` in Vercel. Durable reports and photos require Firestore and Cloud Storage. Vercel demo uploads are limited to 3 MB per photo to fit the request limit.
+
 ## Known limits
 
 - Cloud Run SQLite demo data is temporary and resets with instance replacement. Use the Google storage configuration for persistent campus data.

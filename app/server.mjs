@@ -28,7 +28,9 @@ const send=(res,status,value)=>{
 };
 
 export async function makeServer(env=process.env,deps={}){
-  const folder=env.DATA_DIR || (env.K_SERVICE?'/tmp/campusloop':'.campusloop-data');
+  const vercel=env.DEPLOY_TARGET==='vercel' || env.VERCEL==='1' || Boolean(env.VERCEL_URL);
+  const hosted=vercel || Boolean(env.K_SERVICE);
+  const folder=env.DATA_DIR || (hosted?'/tmp/campusloop':'.campusloop-data');
   await mkdir(folder,{recursive:true});
   const firebase=env.FIREBASE_WEB_CONFIG?JSON.parse(env.FIREBASE_WEB_CONFIG):null;
   const project=env.GOOGLE_CLOUD_PROJECT;
@@ -68,12 +70,12 @@ export async function makeServer(env=process.env,deps={}){
   }):logNotifier);
   const logic=orchestrator({repo,photos,ai,notifier});
   const api=routes({repo,photos,logic,sessions:sessions({
-    secret:env.SESSION_SECRET || undefined,cloud:Boolean(env.K_SERVICE),authenticate:deps.authenticate || auth,staffToken:env.STAFF_TOKEN
-  }),config:{firebase,ai:ai.enabled}});
+    secret:env.SESSION_SECRET || undefined,cloud:hosted,authenticate:deps.authenticate || auth,staffToken:env.STAFF_TOKEN
+  }),config:{firebase,ai:ai.enabled,vercel}});
   const server=createServer(async(req,res)=>{
     for(const [key,value] of Object.entries(headers))res.setHeader(key,value);
     try{
-      const origin=env.PUBLIC_ORIGIN || (env.K_SERVICE?'https://':'http://')+req.headers.host;
+      const origin=env.PUBLIC_ORIGIN || (hosted?'https://':'http://')+req.headers.host;
       if(!req.url?.startsWith('/') || req.url.startsWith('//'))throw new InputError('Invalid request path.');
       const url=new URL(req.url,origin);
       if(req.method==='GET'&&url.pathname==='/healthz')return send(res,200,{status:'ok',mode:ai.enabled?'gemini':'demo'});

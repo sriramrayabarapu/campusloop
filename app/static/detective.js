@@ -181,7 +181,8 @@ function pickupPhoneField(value=''){
   })),el('small',{id:'pickup-phone-help'},'Only the other person on a verified match can see this after pickup is confirmed. Leave blank to keep your number private.'));
 }
 function fileData(file){
-  if(file.size>5*1024*1024)throw new Error('Choose a photo up to 5 MB.');
+  const limit=config.photoLimitMB || 5;
+  if(file.size>limit*1024*1024)throw new Error('Choose a photo up to '+limit+' MB.');
   if(!['image/jpeg','image/png','image/webp'].includes(file.type))throw new Error('Choose a JPEG, PNG, or WebP photo.');
   return new Promise((resolve,reject)=>{
     const reader=new FileReader();

@@ -5,15 +5,15 @@ import {seed} from '../seed.mjs';
 import {limit} from '../orchestrator.mjs';
 import Loop from '../../dist/match.js';
 
-const maxBody=Math.ceil(maxPhoto/3)*4+8192;
-async function body(req){
+async function body(req,limitBytes=maxPhoto){
+  const maxBody=Math.ceil(limitBytes/3)*4+8192;
   if(req.headers['content-type']?.split(';')[0]!=='application/json')throw new InputError('Use JSON for this request.',415);
-  if(Number(req.headers['content-length'])>maxBody)throw new InputError('Upload exceeds 5 MB.',413);
+  if(Number(req.headers['content-length'])>maxBody)throw new InputError('Upload exceeds the size limit.',413);
   const chunks=[];
   let size=0;
   for await(const chunk of req.iterator({destroyOnReturn:false})){
     size+=chunk.length;
-    if(size>maxBody){req.resume();throw new InputError('Upload exceeds 5 MB.',413);}
+    if(size>maxBody){req.resume();throw new InputError('Upload exceeds the size limit.',413);}
     chunks.push(chunk);
   }
   try{return JSON.parse(Buffer.concat(chunks).toString('utf8'));}
@@ -32,10 +32,11 @@ const secured=(req,origin)=>{
   if(req.headers.origin!==origin)throw new InputError('This change must come from the CampusLoop website.',403);
 };
 export function routes({repo,photos,logic,sessions,config}){
+  const photoLimitMB=config.vercel?3:5;
   return async function api(req,res,url,origin){
     const path=url.pathname, post=req.method==='POST';
     if(post)secured(req,origin);
-    if(path==='/api/config'&&req.method==='GET')return {demo:!config.firebase,ai:config.ai,web:config.firebase,zones:settings.zones,categories,custody,pickupContact:true};
+    if(path==='/api/config'&&req.method==='GET')return {demo:!config.firebase,ai:config.ai,web:config.firebase,zones:settings.zones,categories,custody,pickupContact:true,photoLimitMB};
     const {scope,user,fresh}=await sessions.identity(req,res);
     const ip=sessions.ip(req.socket.remoteAddress || 'local');
     const staff=sessions.staff(req);
@@ -43,7 +44,7 @@ export function routes({repo,photos,logic,sessions,config}){
       await repo.transact('demo-abuse',s=>limit(s,ip,60,3600000));
       await repo.transact(scope,seed);
     }
-    if(post && path==='/api/reports')return logic.create(scope,user,await body(req),ip);
+    if(post && path==='/api/reports')return logic.create(scope,user,await body(req,photoLimitMB*1024*1024),ip);
     const edit=path.match(new RegExp('^/api/reports/('+idPattern+')/edit$'));
     if(post && edit)return logic.update(scope,user,edit[1],object(await body(req),['name','description','zone','location','date','time','phone']),ip);
     if(post && path==='/api/notifications/read'){

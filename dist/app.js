@@ -10,12 +10,22 @@ const seed = [
   ({id:'sample-'+image,type,name,category:categories[category],location,date,description,question,answer,image}));
 const $ = id => document.getElementById(id);
 const dialog = $('dialog'), body = $('dialog-body'), key = 'campusloop-v1';
-let state = {reports:[], claims:{}, seen:[]};
-try { state = JSON.parse(localStorage.getItem(key)) || state; } catch {}
+const emptyState = {reports:[], claims:{}, seen:[], links:{}, recovered:[]};
+function readState() {
+  try { return {...emptyState,...JSON.parse(localStorage.getItem(key))}; }
+  catch { return emptyState; }
+}
+let state = readState();
 let filter = 'All';
 const all = () => [...state.reports, ...seed];
+const isRecovered = id => state.recovered.includes(id) ||
+  Object.entries(state.links).some(([found,lost]) => id===lost && state.claims[found]==='collected');
+const pendingPickup = id => Object.keys(state.links).find(found =>
+  state.links[found]===id && state.claims[found]==='verified');
+const isAvailable = report => !state.claims[report.id] && !isRecovered(report.id) && !pendingPickup(report.id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const dateLabel = date => new Date(date+'T00:00:00Z').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
+const whenLabel = report => dateLabel(report.date)+(report.time?' · '+report.time:'');
 const options = categories.map(c=>'<option>'+esc(c)+'</option>').join('');
 $('category').insertAdjacentHTML('beforeend',options);
 function save(next) {
@@ -30,33 +40,33 @@ function photo(r) {
     (!sprite&&!r.photo?'◎':'')+'<span class="pill '+r.type.toLowerCase()+'">'+r.type+'</span></div>';
 }
 function render() {
-  const reports = Loop.search(all().filter(r=>state.claims[r.id]!=='collected'),$('query').value,filter,$('category').value,$('sort').value);
+  const reports = Loop.search(all().filter(isAvailable),$('query').value,filter,$('category').value,$('sort').value);
   $('count').textContent = reports.length+' '+(reports.length===1?'report':'reports');
   $('cards').innerHTML = reports.map(r=>'<article class="card">'+photo(r)+'<div class="info"><span class="category">'+esc(r.category)+
-    '</span><h3>'+esc(r.name)+'</h3><p class="meta">'+esc(r.location)+' · '+dateLabel(r.date)+
+    '</span><h3>'+esc(r.name)+'</h3><p class="meta">'+esc(r.location)+' · '+whenLabel(r)+
     '</p><button class="outline" data-open="'+r.id+'">View report</button></div></article>').join('') || '<div class="empty"><p>No reports match your search.</p><button class="outline" data-reset>Clear search and filters</button></div>';
   renderActivity();
 }
 function matched() {
-  return state.reports.flatMap(report=>all().filter(other=>state.claims[other.id]!=='collected' && state.claims[report.id]!=='collected').map(other=>{
-    const found=report.type==='Found'?report:other;
-    const lost=report.type==='Lost'?report:other;
-    return {report,other,score:Loop.match(report,other),pair:found.id+':'+lost.id};
-  })).filter((m,i,arr)=>m.score>=52 && arr.findIndex(x=>x.pair===m.pair)===i).sort((a,b)=>b.score-a.score);
+  return Loop.candidates(all().filter(isAvailable),new Set(state.reports.map(report=>report.id)));
 }
 function renderActivity() {
   const matches = matched();
   const unseen = matches.filter(m=>!state.seen.includes(m.pair)).length;
   $('badge').hidden = !unseen;
   $('badge').textContent = unseen;
-  const entry = (title,copy,id) => '<article class="entry"><h3>'+esc(title)+'</h3><p>'+esc(copy)+
-    '</p><button class="outline" data-open="'+id+'">View report</button></article>';
+  const entry = (title,copy,id,matchLost) => '<article class="entry"><h3>'+esc(title)+'</h3><p>'+esc(copy)+
+    '</p><button class="outline" data-open="'+id+'"'+(matchLost?' data-lost="'+matchLost+'"':'')+'>'+
+    (matchLost?'Review found item':'View report')+'</button></article>';
   const statuses = Object.entries(state.claims).map(([id,status]) => {
     const item=all().find(r=>r.id===id);
     return entry(item.name,status==='collected'?'Collected':'Ownership answer accepted · Ready for demo pickup',id);
   });
-  $('feed').innerHTML = matches.map(({report,other,score})=>entry('Possible match · '+score+' / 100',report.name+' and '+other.name,other.id)).concat(statuses,
-    state.reports.map(r=>entry(r.name,r.type+' report · '+r.location,r.id))).join('') || '<p class="empty">Reports, match alerts, and pickup updates will appear here.</p>';
+  $('feed').innerHTML = matches.map(({found,lost,score})=>entry('Possible match · '+score+' / 100',
+    'Lost: '+lost.name+' · Found: '+found.name,found.id,lost.id)).concat(statuses,
+    state.reports.filter(r=>!state.claims[r.id]).map(r=>entry(r.name,isRecovered(r.id)?'Recovered':
+      pendingPickup(r.id)?'Pickup pending':r.type+' report · '+r.location,r.id)))
+    .join('') || '<p class="empty">Reports, match alerts, and pickup updates will appear here.</p>';
 }
 function page() {
   const selected = ['activity','workflow'].includes(location.hash.slice(1))?location.hash.slice(1):'browse';
@@ -78,19 +88,30 @@ function open(html) {
   body.querySelector('h2')?.focus({preventScroll:true});
 }
 function title(text) {return '<h2 id="dialog-title" tabindex="-1">'+esc(text)+'</h2>';}
-function detail(id) {
+function detail(id,lostId) {
   const r=all().find(item=>item.id===id);
   if (!r) return;
   const status=state.claims[id];
-  open(title(r.name)+'<p class="meta">'+esc(r.type+' · '+r.category+' · '+r.location)+' · '+dateLabel(r.date)+'</p>'+
+  const pickup=pendingPickup(id);
+  const own=state.reports.some(report=>report.id===id);
+  const matches=r.type==='Lost'?matched().filter(candidate=>candidate.lost.id===id):[];
+  const suggestions=matches.length
+    ? '<h3>Possible matches</h3><div class="form">'+matches.map(({found,score})=>
+      '<button class="outline" data-open="'+found.id+'" data-lost="'+id+'">'+esc(found.name)+' · '+score+' / 100</button>').join('')+'</div>'
+    : own && r.type==='Lost'?'<p>No likely matches yet. New matches will appear in My activity.</p>':'';
+  open(title(r.name)+'<p class="meta">'+esc(r.type+' · '+r.category+' · '+r.location)+' · '+whenLabel(r)+'</p>'+
     photo(r)+'<p>'+esc(r.description)+'</p>'+
-    (status==='collected'?'<p><strong>Collected</strong></p>':
+    (isRecovered(id)?'<p><strong>Recovered</strong></p>':
+      pickup?'<p><strong>Pickup pending</strong></p><button class="primary" data-open="'+pickup+'">View pickup details</button>':
+      status==='collected'?'<p><strong>Collected</strong></p>':
       status==='verified'?'<p><strong>Ready for demo pickup</strong></p><p>Visit the Student Services desk during campus opening hours. Show report reference <strong>'+esc(id)+'</strong> to the desk attendant.</p><button class="primary" data-collect="'+id+'">Mark as collected</button><p role="status"></p>':
-      r.type==='Found'?'<button class="primary" data-claim="'+id+'">This might be mine</button>':
-        '<button class="primary" data-pair="'+id+'">Report a found match</button>'));
+      r.type==='Found'?'<button class="primary" data-claim="'+id+'"'+(lostId?' data-lost="'+lostId+'"':'')+'>This might be mine</button>':
+        suggestions+'<div class="form"><button class="primary" data-pair="'+id+'">Report a found match</button>'+
+        (own?'<button class="outline" data-recover="'+id+'">I found it myself</button><p role="status"></p>':'')+'</div>'));
 }
-function claim(id) {
+function claim(id,lostId) {
   const r=all().find(item=>item.id===id);
+  if (!r || r.type!=='Found' || !isAvailable(r)) return;
   open(title('Ownership check')+'<p>'+esc(r.name)+'</p><form class="form" id="claim-form"><label>'+esc(r.question)+
     '<input name="answer" required maxlength="100" autocomplete="off"></label><button class="primary">Check answer</button><p role="status"></p></form>');
   $('claim-form').onsubmit=event=>{
@@ -100,7 +121,14 @@ function claim(id) {
       form.querySelector('[role=status]').textContent='That answer did not match. Check the item details and try again.';
       return;
     }
-    try {save({...state,claims:{...state.claims,[id]:'verified'}});}
+    const linked=lostId && matched().some(candidate=>candidate.found.id===id && candidate.lost.id===lostId);
+    if (!isAvailable(r) || (lostId && !linked)) {
+      form.querySelector('[role=status]').textContent='This match is no longer available. Reopen the report for the latest status.';
+      return;
+    }
+    try {
+      save({...state,claims:{...state.claims,[id]:'verified'},links:linked?{...state.links,[id]:lostId}:state.links});
+    }
     catch {form.querySelector('[role=status]').textContent='Could not save the claim in this browser.';return;}
     render(); detail(id);
   };
@@ -108,7 +136,7 @@ function claim(id) {
 function report(related) {
   open(title('Report an item')+'<form class="form" id="report-form"><label>Report type<select name="type"><option>Lost</option><option>Found</option></select></label>'+
   '<label>Item name<input name="name" required maxlength="80"></label><div class="pair"><label>Category<select name="category">'+options+'</select></label>'+
-  '<label>Date<input name="date" type="date" required></label></div><label>Campus location<input name="location" required maxlength="85"></label>'+
+  '<label>Date<input name="date" type="date" required></label></div><label>Approximate time (optional)<input name="time" type="time"></label><label>Campus location<input name="location" required maxlength="85"></label>'+
   '<label>Description<textarea name="description" rows="2" required maxlength="500"></textarea></label><label>Item photo (optional)<input name="file" type="file" accept="image/jpeg,image/png,image/webp"><small>Use a photo of the item without faces, ID numbers, or contact details.</small></label>'+
   '<div class="form" id="ownership" hidden><label>Ownership question<input name="question" maxlength="120" placeholder="What marking is on the underside?"></label>'+
   '<label>Expected answer<input name="answer" maxlength="100"><small>Choose a short detail that is absent from the description and photo.</small></label></div>'+
@@ -123,7 +151,7 @@ function report(related) {
   const now=new Date();
   const today=new Date(now-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
   fields.date.max=fields.date.value=today;
-  if(related){fields.type.value='Found';fields.category.value=related.category;fields.name.value=related.name;}
+  if(related){fields.type.value='Found';fields.category.value=related.category;fields.name.value=related.name;fields.location.value=related.location;}
   toggle();
   form.onsubmit=async event=>{
     event.preventDefault();
@@ -132,13 +160,18 @@ function report(related) {
     status.textContent='';
     try {
       const data=new FormData(form), r={id:crypto.randomUUID()};
-      for(const name of ['type','name','category','date','location','description','question','answer'])r[name]=data.get(name).trim();
+      for(const name of ['type','name','category','date','time','location','description','question','answer'])r[name]=data.get(name).trim();
       if(!r.name||!r.location||!r.description||(r.type==='Found'&&(!r.question||!Loop.verify(r.answer,r.answer)))) throw new Error('Fill in each required detail.');
       if(r.type==='Lost'){delete r.question;delete r.answer;}
       const file=data.get('file');
       if(file.size) Object.assign(r,await analyzePhoto(file));
+      if(!form.isConnected || !dialog.open) return;
       save({...state,reports:[r,...state.reports]});
-      render(); detail(r.id);
+      render();
+      const count=matched().filter(candidate=>candidate.found.id===r.id || candidate.lost.id===r.id).length;
+      open(title('Report submitted')+'<p>'+esc(r.name)+'</p><p>'+
+        (count?count+' possible '+(count===1?'match':'matches')+' in My activity.':'We’ll show new matches in My activity.')+
+        '</p><div class="form"><button class="primary" data-activity>Go to My activity</button><button class="outline" data-open="'+r.id+'">View report</button></div>');
     } catch(error) { status.textContent=error.name==='QuotaExceededError'?'Browser storage is full. Try a smaller photo.':error.message; }
     finally {submit.disabled=false;}
   };
@@ -170,12 +203,21 @@ document.addEventListener('click',event=>{
     document.querySelector('[data-filter=All]').click();
     $('results-title').focus();
   }
-  if(d.open) detail(d.open);
-  if(d.claim) claim(d.claim);
+  if('activity' in d){
+    dialog.close();
+    if(location.hash==='#activity') page();
+    else location.hash='activity';
+  }
+  if(d.open) detail(d.open,d.lost);
+  if(d.claim) claim(d.claim,d.lost);
   if(d.pair) report(all().find(r=>r.id===d.pair));
-  if(d.collect){
+  if(d.collect && state.claims[d.collect]==='verified'){
     try{save({...state,claims:{...state.claims,[d.collect]:'collected'}});render();detail(d.collect);}
     catch{body.querySelector('[role=status]').textContent='Could not save the pickup update.';}
+  }
+  if(d.recover && state.reports.some(report=>report.id===d.recover && report.type==='Lost' && isAvailable(report))){
+    try{save({...state,recovered:[...state.recovered,d.recover]});render();detail(d.recover);}
+    catch{body.querySelector('[role=status]').textContent='Could not save the recovery update.';}
   }
   if(d.filter){
     filter=d.filter;
@@ -197,5 +239,8 @@ window.addEventListener('hashchange',()=>{
   page();
   window.scrollTo(0,0);
   document.querySelector('main > section:not([hidden]) h2')?.focus({preventScroll:true});
+});
+window.addEventListener('storage',event=>{
+  if(event.key===key || event.key===null){state=readState();render();}
 });
 render();page();
